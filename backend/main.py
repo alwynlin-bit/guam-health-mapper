@@ -14,11 +14,11 @@ app = FastAPI(title="Guam Health Mapper API", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["*"],
+    allow_methods=["GET"],
     allow_headers=["*"],
 )
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "data.db")
+DB_PATH = os.path.join(os.path.dirname(__file__), "../data.db")
 
 def get_db():
     conn = sqlite3.connect(DB_PATH)
@@ -100,7 +100,7 @@ def get_providers_geo(
 
     clause = ("WHERE " + " AND ".join(where)) if where else ""
     rows = conn.execute(
-        f"SELECT * FROM providers {clause} ORDER BY name",
+        f"SELECT * FROM providers {clause} ORDER BY name LIMIT 5000",
         params
     ).fetchall()
     conn.close()
@@ -183,7 +183,9 @@ if os.path.exists(frontend_path):
     
     @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_static(full_path: str):
-        file_path = os.path.join(frontend_path, full_path)
-        if os.path.exists(file_path) and not os.path.isdir(file_path):
-            return FileResponse(file_path)
+        # Path traversal guard: resolve and confirm file stays inside frontend/
+        safe_root = os.path.realpath(frontend_path)
+        requested = os.path.realpath(os.path.join(frontend_path, full_path))
+        if requested.startswith(safe_root + os.sep) and os.path.isfile(requested):
+            return FileResponse(requested)
         return FileResponse(os.path.join(frontend_path, "index.html"))
